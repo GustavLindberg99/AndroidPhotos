@@ -111,29 +111,29 @@ abstract sealed class Media(
     /**
      * Gets the thumbnail bitmap of the photo.
      *
-     * @return The thumbnail bitmap of the photo.
+     * @param context   The context to use for loading the photo.
      *
-     * @throws IOException If the photo could not be fetched.
+     * @return The thumbnail bitmap of the photo.
      */
     public suspend fun getThumbnail(context: StorageManagerActivity): Bitmap {
         val errorDrawable =
             AppCompatResources.getDrawable(context, R.drawable.baseline_warning_24)!!.toBitmap()
-        val handle = this.handles.preferredHandle()
-        val uri = getCachedThumbnailBySha1(
-            context,
-            this.sha1,
-            handle,
-            this._rotation,
-            null
-        ) ?: return errorDrawable
-        val inputStream = try {
-            context.contentResolver.openInputStream(uri)
+        try {
+            val handle = this.handles.preferredHandle()
+            val uri = getCachedThumbnailBySha1(
+                context,
+                this.sha1,
+                handle,
+                this._rotation,
+                null
+            ) ?: return errorDrawable
+            val inputStream = context.contentResolver.openInputStream(uri)
+            return readThumbnailBitmapFromInputStream(inputStream) ?: errorDrawable
         }
         catch (e: Exception) {
             Log.w(this.javaClass.name, e.message, e)
             return errorDrawable
         }
-        return readThumbnailBitmapFromInputStream(inputStream) ?: errorDrawable
     }
 
     /**

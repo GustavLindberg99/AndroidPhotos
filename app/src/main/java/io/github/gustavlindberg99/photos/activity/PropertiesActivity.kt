@@ -651,7 +651,7 @@ abstract class PropertiesActivity : StorageManagerActivity() {
         // Save the changes. Run on UploadManager's coroutine so that it isn't canceled when the activity is destroyed.
         UploadManager.lifecycleScope.async {
             try {
-                photos.concurrentForEach(UploadManager) { photo ->
+                photos.concurrentForEach(UploadManager, 10) { photo ->
                     val newBytes = callback(photo) ?: return@concurrentForEach
 
                     // Add the new SHA1 to the auto-upload ignore list if the old SHA1 is there
