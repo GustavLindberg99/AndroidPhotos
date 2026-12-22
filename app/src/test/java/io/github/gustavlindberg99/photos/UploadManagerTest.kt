@@ -10,8 +10,8 @@ import io.github.gustavlindberg99.photos.mock.FileHandleMock
 import io.github.gustavlindberg99.photos.mock.StorageClientMock
 import io.github.gustavlindberg99.photos.storage_client_utils.PhotoManager
 import io.github.gustavlindberg99.photos.storage_client_utils.UploadManager
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import io.github.gustavlindberg99.photos.utils.advanceVirtualTimeAndAwaitIo
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,8 +20,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
 import kotlin.intArrayOf
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -35,7 +33,7 @@ class UploadManagerTest : PhotoTestBase() {
     }
 
     @Test
-    fun uploadTest() = runBlocking {
+    fun uploadTest() = runTest {
         val lifecycleOwner = TestLifecycleOwner()
         lifecycleOwner.currentState = Lifecycle.State.RESUMED
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -63,14 +61,14 @@ class UploadManagerTest : PhotoTestBase() {
 
         // Assert that the pending and current uploads are correct
         assertEquals(
-            UploadManager.currentUploads(client),
-            setOf(photo1, photo3, photo4, photo5, photo6, photo7, photo8, photo9, photo10, photo11)
+            setOf(photo1, photo3, photo4, photo5, photo6, photo7, photo8, photo9, photo10, photo11),
+            UploadManager.currentUploads(client)
         )
-        assertEquals(UploadManager.queuedUploads(client), setOf(photo12))
+        assertEquals(setOf(photo12), UploadManager.queuedUploads(client))
 
         // Assert that the correct listeners have been called
         assertEquals(
-            calledListeners, mapOf(
+            mapOf(
                 photo1.fileName to UploadManager.UPLOADING,
                 // photo2 is a duplicate and should be missing because the listener should only be called once per photo
                 photo3.fileName to UploadManager.UPLOADING,
@@ -84,7 +82,8 @@ class UploadManagerTest : PhotoTestBase() {
                 photo11.fileName to UploadManager.UPLOADING,
                 photo12.fileName to UploadManager.QUEUED
                 // photo13 is a duplicate and should be missing because the listener should only be called once per photo
-            )
+            ),
+            calledListeners
         )
 
         // Nothing should have returned yet
@@ -92,27 +91,26 @@ class UploadManagerTest : PhotoTestBase() {
         assertTrue(uploadedPhotos.isEmpty())
 
         // Wait long enough for the first batch to finish uploading (the mocked storage client sets the "network latency" to 100ms)
-        delay(150.milliseconds)
-        ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
+        advanceVirtualTimeAndAwaitIo(150.milliseconds)
 
         // Assert that the correct photos have been uploaded
-        assertEquals(client.photos[FileHandleMock(photo1.fileName)], photo1)
+        assertEquals(photo1, client.photos[FileHandleMock(photo1.fileName)])
         assertFalse(FileHandleMock(photo2.fileName) in client.photos)   // Duplicate of photo1
-        assertEquals(client.photos[FileHandleMock(photo3.fileName)], photo3)
-        assertEquals(client.photos[FileHandleMock(photo4.fileName)], photo4)
-        assertEquals(client.photos[FileHandleMock(photo5.fileName)], photo5)
-        assertEquals(client.photos[FileHandleMock(photo6.fileName)], photo6)
-        assertEquals(client.photos[FileHandleMock(photo7.fileName)], photo7)
-        assertEquals(client.photos[FileHandleMock(photo8.fileName)], photo8)
-        assertEquals(client.photos[FileHandleMock(photo9.fileName)], photo9)
-        assertEquals(client.photos[FileHandleMock(photo10.fileName)], photo10)
-        assertEquals(client.photos[FileHandleMock(photo11.fileName)], photo11)
+        assertEquals(photo3, client.photos[FileHandleMock(photo3.fileName)])
+        assertEquals(photo4, client.photos[FileHandleMock(photo4.fileName)])
+        assertEquals(photo5, client.photos[FileHandleMock(photo5.fileName)])
+        assertEquals(photo6, client.photos[FileHandleMock(photo6.fileName)])
+        assertEquals(photo7, client.photos[FileHandleMock(photo7.fileName)])
+        assertEquals(photo8, client.photos[FileHandleMock(photo8.fileName)])
+        assertEquals(photo9, client.photos[FileHandleMock(photo9.fileName)])
+        assertEquals(photo10, client.photos[FileHandleMock(photo10.fileName)])
+        assertEquals(photo11, client.photos[FileHandleMock(photo11.fileName)])
         assertFalse(FileHandleMock(photo12.fileName) in client.photos)  // Queued, not finished yet
         assertFalse(FileHandleMock(photo13.fileName) in client.photos)  // Duplicate of photo12
 
         // Assert that the correct listeners have been called
         assertEquals(
-            calledListeners, mapOf(
+            mapOf(
                 photo1.fileName to UploadManager.FINISHED,
                 // photo2 is a duplicate and should be missing because the listener should only be called once per photo
                 photo3.fileName to UploadManager.FINISHED,
@@ -126,45 +124,45 @@ class UploadManagerTest : PhotoTestBase() {
                 photo11.fileName to UploadManager.FINISHED,
                 photo12.fileName to UploadManager.UPLOADING
                 // photo13 is a duplicate and should be missing because the listener should only be called once per photo
-            )
+            ),
+            calledListeners
         )
 
         // Assert that the correct coroutines have returned
         assertEquals(
-            uploadedPhotos,
             setOf(
                 photo1.fileName, photo2.fileName, photo3.fileName, photo4.fileName,
                 photo5.fileName, photo6.fileName, photo7.fileName, photo8.fileName,
                 photo9.fileName, photo10.fileName, photo11.fileName
-            )
+            ),
+            uploadedPhotos
         )
 
         // Assert that the pending and current uploads are correct
-        assertEquals(UploadManager.currentUploads(client), setOf(photo12))
+        assertEquals(setOf(photo12), UploadManager.currentUploads(client))
         assertTrue(UploadManager.queuedUploads(client).isEmpty())
 
         // Wait long enough for the second batch to finish uploading
-        delay(150.milliseconds)
-        ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
+        advanceVirtualTimeAndAwaitIo(150.milliseconds)
 
         // Assert that the correct photos have been uploaded
-        assertEquals(client.photos[FileHandleMock(photo1.fileName)], photo1)
+        assertEquals(photo1, client.photos[FileHandleMock(photo1.fileName)])
         assertFalse(FileHandleMock(photo2.fileName) in client.photos)   // Duplicate of photo1
-        assertEquals(client.photos[FileHandleMock(photo3.fileName)], photo3)
-        assertEquals(client.photos[FileHandleMock(photo4.fileName)], photo4)
-        assertEquals(client.photos[FileHandleMock(photo5.fileName)], photo5)
-        assertEquals(client.photos[FileHandleMock(photo6.fileName)], photo6)
-        assertEquals(client.photos[FileHandleMock(photo7.fileName)], photo7)
-        assertEquals(client.photos[FileHandleMock(photo8.fileName)], photo8)
-        assertEquals(client.photos[FileHandleMock(photo9.fileName)], photo9)
-        assertEquals(client.photos[FileHandleMock(photo10.fileName)], photo10)
-        assertEquals(client.photos[FileHandleMock(photo11.fileName)], photo11)
-        assertEquals(client.photos[FileHandleMock(photo12.fileName)], photo12)
+        assertEquals(photo3, client.photos[FileHandleMock(photo3.fileName)])
+        assertEquals(photo4, client.photos[FileHandleMock(photo4.fileName)])
+        assertEquals(photo5, client.photos[FileHandleMock(photo5.fileName)])
+        assertEquals(photo6, client.photos[FileHandleMock(photo6.fileName)])
+        assertEquals(photo7, client.photos[FileHandleMock(photo7.fileName)])
+        assertEquals(photo8, client.photos[FileHandleMock(photo8.fileName)])
+        assertEquals(photo9, client.photos[FileHandleMock(photo9.fileName)])
+        assertEquals(photo10, client.photos[FileHandleMock(photo10.fileName)])
+        assertEquals(photo11, client.photos[FileHandleMock(photo11.fileName)])
+        assertEquals(photo12, client.photos[FileHandleMock(photo12.fileName)])
         assertFalse(FileHandleMock(photo13.fileName) in client.photos)   // Duplicate of photo12
 
         // Assert that the correct listeners have been called
         assertEquals(
-            calledListeners, mapOf(
+            mapOf(
                 photo1.fileName to UploadManager.FINISHED,
                 // photo2 is a duplicate and should be missing because the listener should only be called once per photo
                 photo3.fileName to UploadManager.FINISHED,
@@ -178,18 +176,19 @@ class UploadManagerTest : PhotoTestBase() {
                 photo11.fileName to UploadManager.FINISHED,
                 photo12.fileName to UploadManager.FINISHED
                 // photo13 is a duplicate and should be missing because the listener should only be called once per photo
-            )
+            ),
+            calledListeners
         )
 
         // Assert that the correct coroutines have returned
         assertEquals(
-            uploadedPhotos,
             setOf(
                 photo1.fileName, photo2.fileName, photo3.fileName, photo4.fileName,
                 photo5.fileName, photo6.fileName, photo7.fileName, photo8.fileName,
                 photo9.fileName, photo10.fileName, photo11.fileName, photo12.fileName,
                 photo13.fileName
-            )
+            ),
+            uploadedPhotos
         )
 
         // Assert that the pending and current uploads are correct
@@ -198,7 +197,7 @@ class UploadManagerTest : PhotoTestBase() {
     }
 
     @Test
-    fun uploadFailedTest() = runBlocking {
+    fun uploadFailedTest() = runTest {
         val lifecycleOwner = TestLifecycleOwner()
         lifecycleOwner.currentState = Lifecycle.State.RESUMED
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -228,41 +227,39 @@ class UploadManagerTest : PhotoTestBase() {
 
         // Assert that the pending and current uploads are correct
         assertEquals(
-            UploadManager.currentUploads(client),
-            setOf(photo1, photo3, photo4, photo5, photo6, photo7, photo8, photo9, photo10, photo11)
+            setOf(photo1, photo3, photo4, photo5, photo6, photo7, photo8, photo9, photo10, photo11),
+            UploadManager.currentUploads(client)
         )
-        assertEquals(UploadManager.queuedUploads(client), setOf(photo12))
+        assertEquals(setOf(photo12), UploadManager.queuedUploads(client))
 
         // Wait long enough for the first batch to finish uploading (the mocked storage client sets the "network latency" to 100ms)
-        delay(150.milliseconds)
-        ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
+        advanceVirtualTimeAndAwaitIo(150.milliseconds)
 
         // All photos should have failed except photo12 which is queued
         assertEquals(
-            failedUploads,
             setOf(
                 photo1.fileName, photo2.fileName, photo3.fileName, photo4.fileName,
                 photo5.fileName, photo6.fileName, photo7.fileName, photo8.fileName,
                 photo9.fileName, photo10.fileName, photo11.fileName
-            )
+            ),
+            failedUploads
         )
 
         // Assert that the pending and current uploads are correct
-        assertEquals(UploadManager.currentUploads(client), setOf(photo12))
+        assertEquals(setOf(photo12), UploadManager.currentUploads(client))
         assertTrue(UploadManager.queuedUploads(client).isEmpty())
 
         // Wait long enough for the second batch to finish uploading
-        delay(150.milliseconds)
-        ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
+        advanceVirtualTimeAndAwaitIo(150.milliseconds)
 
         // All uploads should have failed
         assertEquals(
-            failedUploads,
             setOf(
                 photo1.fileName, photo2.fileName, photo3.fileName, photo4.fileName,
                 photo5.fileName, photo6.fileName, photo7.fileName, photo8.fileName,
                 photo9.fileName, photo10.fileName, photo11.fileName, photo12.fileName
-            )
+            ),
+            failedUploads
         )
 
         // Assert that the pending and current uploads are correct

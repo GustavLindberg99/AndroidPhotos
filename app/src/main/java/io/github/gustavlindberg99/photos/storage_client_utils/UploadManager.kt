@@ -120,7 +120,7 @@ object UploadManager : LifecycleOwner {
             this.notifyListeners(photo, client, UPLOADING)
 
             // Run the action when there is room in the queue
-            action()
+            return@async action()
         }
         currentUploads[photo] = promise
         try {

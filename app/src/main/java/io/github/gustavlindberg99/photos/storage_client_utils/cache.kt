@@ -81,7 +81,7 @@ public suspend fun getCachedThumbnailBySha1(
 
         // Cache thumbnail
         thumbnailFile.parentFile?.mkdirs()
-        thumbnailFile.outputStream().use { outputStream ->
+        thumbnailFile.outputStream().useWithContext(Dispatchers.IO) { outputStream ->
             thumbnail.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
         }
     }
@@ -269,7 +269,7 @@ public suspend fun getCachedPhotoBySha1(
     }
 
     metadataFile.parentFile?.mkdirs()
-    metadataFile.outputStream().use { outputStream ->
+    metadataFile.outputStream().useWithContext(Dispatchers.IO) { outputStream ->
         outputStream.write(json.toString().toByteArray(Charsets.UTF_8))
     }
 
@@ -313,14 +313,14 @@ public suspend fun getCachedSha1(
  * @param context   The context of the application.
  * @param allPhotos The photos to cache.
  */
-public fun setCachedPhotos(context: Context, allPhotos: Set<Media>) {
+public suspend fun setCachedPhotos(context: Context, allPhotos: Set<Media>) {
     val file = context.cacheDir.resolve(PHOTOS_FILE)
     val jsonData = JSONArray(allPhotos.map { it.toJson() })
     val json = JSONObject().apply {
         put(VERSION, BuildConfig.VERSION_CODE)
         put(DATA, jsonData)
     }
-    file.outputStream().use { outputStream ->
+    file.outputStream().useWithContext(Dispatchers.IO) { outputStream ->
         outputStream.write(json.toString().toByteArray(Charsets.UTF_8))
     }
 }

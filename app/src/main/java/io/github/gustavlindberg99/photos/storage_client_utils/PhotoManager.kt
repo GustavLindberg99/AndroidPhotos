@@ -10,6 +10,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.github.gustavlindberg99.androidsuspendutils.async
 import com.github.gustavlindberg99.androidsuspendutils.launch
+import com.github.gustavlindberg99.androidsuspendutils.withContext
 import io.github.gustavlindberg99.photos.R
 import io.github.gustavlindberg99.photos.activity.StorageManagerActivity
 import io.github.gustavlindberg99.photos.photo.Media
@@ -17,6 +18,7 @@ import io.github.gustavlindberg99.photos.storage_client.LocalStorageClient
 import io.github.gustavlindberg99.photos.storage_client.StorageClient
 import io.github.gustavlindberg99.photos.utils.addToStringSet
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.yield
@@ -127,8 +129,11 @@ object PhotoManager {
         updateCache: Boolean = true,
         delete: Boolean = false
     ): Media {
-        val collidingPhotos = this.allPhotos(context).filter {
-            it != photo && !it.handles.isDisjoint(photo.handles)
+        val allPhotos = this.allPhotos(context)
+        val collidingPhotos = withContext(Dispatchers.IO) {
+            allPhotos.filter {
+                it != photo && !it.handles.isDisjoint(photo.handles)
+            }
         }
         for (collidingPhoto in collidingPhotos) {
             // If an existing photo has the same handle but a different SHA1, it has been updated on the server, so delete this handle from it
@@ -143,7 +148,7 @@ object PhotoManager {
             result = photo
         }
         else {
-            val existingPhoto = this.allPhotos(context).find { it == photo }
+            val existingPhoto = withContext(Dispatchers.IO) { allPhotos.find { it == photo } }
             if (existingPhoto == null) {
                 this._allPhotos?.add(photo)
                 this._photoAdded.emit(photo)

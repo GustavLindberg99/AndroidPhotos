@@ -7,7 +7,7 @@ android {
     compileSdk 37
 
     configurations.configureEach {
-        exclude group: 'org.apache.httpcomponents', module: 'httpclient'
+        exclude group: 'org.apache.httpcomponents'
     }
 
     lint {
@@ -18,15 +18,16 @@ android {
         applicationId "io.github.gustavlindberg99.photos"
         minSdk 24
         targetSdk 37
-        versionCode 17
-        versionName "1.5.2"
+        versionCode 18
+        versionName "1.5.3"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -77,7 +78,7 @@ dependencies {
     implementation libs.osmdroid
     implementation libs.androidx.preference.ktx
     implementation(libs.google.api.client) {
-        exclude group: 'org.apache.httpcomponents', module: 'httpclient'
+        exclude group: 'org.apache.httpcomponents'
     }
     implementation libs.google.api.services.drive
     implementation libs.photoview
