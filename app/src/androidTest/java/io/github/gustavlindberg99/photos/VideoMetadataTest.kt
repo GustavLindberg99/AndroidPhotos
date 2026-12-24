@@ -23,12 +23,12 @@ class VideoMetadataTest {
         val resId = context.resources.getIdentifier("blake", "raw", context.packageName)
         val fd = context.resources.openRawResourceFd(resId)
         val metadataParser = VideoMetadataParser(fd.fileDescriptor, fd.startOffset, fd.length)
-        assertEquals(metadataParser.width(), 1920)
-        assertEquals(metadataParser.height(), 1080)
-        assertEquals(metadataParser.rotation(), 0)
-        assertEquals(metadataParser.location(), GeoPoint(48.9798, 1.9955))
-        assertEquals(metadataParser.dateTime(), "20251222T084954.000Z")
-        assertEquals(metadataParser.duration(), 36873L)
+        assertEquals(1920, metadataParser.width())
+        assertEquals(1080, metadataParser.height())
+        assertEquals(0, metadataParser.rotation())
+        assertEquals(GeoPoint(48.9798, 1.9955), metadataParser.location())
+        assertEquals("20251222T084954.000Z", metadataParser.dateTime())
+        assertEquals(36873L, metadataParser.duration())
     }
 
     @Test
@@ -57,16 +57,17 @@ class VideoMetadataTest {
         )
 
         val rotation = 90
-        val newBytes = video.edit(activity, rotation = rotation)
-        val newMetadata = VideoMetadataParser(ByteArrayDataSource(newBytes))
+        val (newInputStream, _, _) = video.edit(activity, rotation = rotation)
+        val newMetadata =
+            VideoMetadataParser(ByteArrayDataSource(newInputStream.use { it.readBytes() }))
 
-        assertEquals(newMetadata.width(), metadataParser.height())
-        assertEquals(newMetadata.height(), metadataParser.width())
+        assertEquals(metadataParser.height(), newMetadata.width())
+        assertEquals(metadataParser.width(), newMetadata.height())
         // Should always return 0, since the library takes care of rotation internally for videos
-        assertEquals(newMetadata.rotation(), 0)
-        assertEquals(newMetadata.location(), metadataParser.location())
-        assertEquals(newMetadata.dateTime(), metadataParser.dateTime())
-        assertEquals(newMetadata.duration(), metadataParser.duration())
+        assertEquals(0, newMetadata.rotation())
+        assertEquals(metadataParser.location(), newMetadata.location())
+        assertEquals(metadataParser.dateTime(), newMetadata.dateTime())
+        assertEquals(metadataParser.duration(), newMetadata.duration())
     }
 
     @Test
@@ -95,14 +96,15 @@ class VideoMetadataTest {
         )
 
         val newLocation = GeoPoint(39.74, -104.99)
-        val newBytes = video.edit(activity, location = newLocation)
-        val newMetadata = VideoMetadataParser(ByteArrayDataSource(newBytes))
+        val (newInputStream, _, _) = video.edit(activity, location = newLocation)
+        val newMetadata =
+            VideoMetadataParser(ByteArrayDataSource(newInputStream.use { it.readBytes() }))
 
-        assertEquals(newMetadata.width(), metadataParser.width())
-        assertEquals(newMetadata.height(), metadataParser.height())
-        assertEquals(newMetadata.rotation(), metadataParser.rotation())
-        assertEquals(newMetadata.location(), newLocation)
-        assertEquals(newMetadata.dateTime(), metadataParser.dateTime())
-        assertEquals(newMetadata.duration(), metadataParser.duration())
+        assertEquals(metadataParser.width(), newMetadata.width())
+        assertEquals(metadataParser.height(), newMetadata.height())
+        assertEquals(metadataParser.rotation(), newMetadata.rotation())
+        assertEquals(newLocation, newMetadata.location())
+        assertEquals(metadataParser.dateTime(), newMetadata.dateTime())
+        assertEquals(metadataParser.duration(), newMetadata.duration())
     }
 }

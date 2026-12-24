@@ -10,8 +10,9 @@ import org.osmdroid.util.GeoPoint
 import java.io.FileDescriptor
 import java.util.regex.Pattern
 
-class VideoMetadataParser private constructor(retriever: MediaMetadataRetriever) :
-    MetadataParser {
+class VideoMetadataParser private constructor(
+    retriever: MediaMetadataRetriever
+) : MetadataParser {
     private val _width: Int
     private val _height: Int
     private val _locationString: String?
@@ -48,23 +49,40 @@ class VideoMetadataParser private constructor(retriever: MediaMetadataRetriever)
         }
     }
 
+    companion object {
+        /**
+         * Creates a retriever with the given data source, and handles exceptions properly.
+         *
+         * @param setDataSource A callback to set the data source, usually an overload of `MediaMetadataRetriever.setDataSource`.
+         */
+        private fun retrieverWithDataSource(setDataSource: MediaMetadataRetriever.() -> Unit): MediaMetadataRetriever {
+            val result = MediaMetadataRetriever()
+            try {
+                setDataSource(result)
+                return result
+            }
+            catch (e: Exception) {
+                result.close()
+                throw e
+            }
+        }
+    }
+
     /**
      * Constructs a VideoMetadataParser from a file descriptor. The caller is responsible for closing the file descriptor afterward.
      *
      * @param fd    The file descriptor of the video.
      */
-    public constructor(fd: ParcelFileDescriptor) : this(MediaMetadataRetriever().apply {
-        setDataSource(fd.fileDescriptor)
-    })
+    public constructor(fd: ParcelFileDescriptor) :
+        this(retrieverWithDataSource { setDataSource(fd.fileDescriptor) })
 
     /**
      * Constructs a VideoMetadataParser from a data source.
      *
      * @param dataSource    The data source of the video.
      */
-    public constructor(dataSource: MediaDataSource) : this(MediaMetadataRetriever().apply {
-        setDataSource(dataSource)
-    })
+    public constructor(dataSource: MediaDataSource) :
+        this(retrieverWithDataSource { setDataSource(dataSource) })
 
     /**
      * Constructs a VideoMetadataParser from a file descriptor with offset and length. The caller is responsible for closing the file descriptor afterward.
@@ -78,9 +96,7 @@ class VideoMetadataParser private constructor(retriever: MediaMetadataRetriever)
         fd: FileDescriptor,
         offset: Long,
         length: Long
-    ) : this(MediaMetadataRetriever().apply {
-        setDataSource(fd, offset, length)
-    })
+    ) : this(retrieverWithDataSource { setDataSource(fd, offset, length) })
 
     public override fun width(): Int? {
         if (this._width <= 0) {

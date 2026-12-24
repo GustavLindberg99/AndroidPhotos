@@ -129,7 +129,9 @@ object PhotoManager {
         updateCache: Boolean = true,
         delete: Boolean = false
     ): Media {
-        val allPhotos = this.allPhotos(context)
+        // Create a copy to make sure it's not modified on another thread
+        val allPhotos = this.allPhotos(context).toList()
+
         val collidingPhotos = withContext(Dispatchers.IO) {
             allPhotos.filter {
                 it != photo && !it.handles.isDisjoint(photo.handles)

@@ -29,18 +29,15 @@ import io.github.gustavlindberg99.photos.photo.Media
 import io.github.gustavlindberg99.photos.storage_client_utils.PhotoManager
 import io.github.gustavlindberg99.photos.photo.Video
 import io.github.gustavlindberg99.photos.storage_client_utils.getCachedPhotoBySha1
+import io.github.gustavlindberg99.photos.utils.sha1
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okio.ByteString.Companion.toByteString
-import okio.HashingSink
-import okio.blackholeSink
-import okio.buffer
-import okio.source
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 
 class LocalStorageClient private constructor(
     private val _context: StorageManagerActivity,
@@ -145,19 +142,23 @@ class LocalStorageClient private constructor(
         PhotoManager.update(this._context, photo)
     }
 
-    public override suspend fun overwrite(oldPhoto: Media, newBytes: ByteArray): Media {
+    public override suspend fun overwrite(
+        oldPhoto: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media {
         val handle = oldPhoto.handles.localStorageHandle
             ?: throw IOException("Photo is not on local storage")
 
         this.askForPermissionIfNeeded {
             this._context.contentResolver.openOutputStream(handle.uri())?.use { output ->
-                newBytes.inputStream().useWithContext(Dispatchers.IO) { input ->
+                newInputStream.useWithContext(Dispatchers.IO) { input ->
                     input.copyTo(output)
                 }
             }
         }
 
-        val newSha1 = newBytes.toByteString().sha1().hex()
         val newPhoto = getCachedPhotoBySha1(
             this._context,
             oldPhoto.fileName,
@@ -271,17 +272,14 @@ class LocalStorageClient private constructor(
      * @return The SHA1 hash of the file, or null if the file doesn't exist.
      */
     private suspend fun sha1FromUri(uri: Uri): String? {
-        val sha1 = HashingSink.sha1(blackholeSink())
         try {
-            this._context.contentResolver.openInputStream(uri)
-                ?.useWithContext(Dispatchers.IO) { it.source().buffer().readAll(sha1) }
-                ?: return null
+            return this._context.contentResolver.openInputStream(uri)
+                ?.useWithContext(Dispatchers.IO) { it.sha1() }
         }
         catch (_: FileNotFoundException) {
             // This race condition can happen after deleting a file. If it happens, ignore it, since it means the file is deleted.
             return null
         }
-        return sha1.hash.hex()
     }
 
     companion object {

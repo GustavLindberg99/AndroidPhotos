@@ -57,7 +57,7 @@ abstract class StorageManagerActivity : AppCompatActivity() {
                 Log.w(this.javaClass.name, e.message, e)
                 Toast.makeText(
                     this,
-                    this.getString(R.string.failedToLogIn, e.message),
+                    this.getString(R.string.failedToLogIn),
                     Toast.LENGTH_LONG
                 ).show()
                 null

@@ -6,6 +6,7 @@ import androidx.media3.datasource.DataSource
 import io.github.gustavlindberg99.photos.file_handle.FileHandle
 import io.github.gustavlindberg99.photos.photo.Media
 import kotlinx.coroutines.flow.Flow
+import java.io.InputStream
 
 interface StorageClient {
     public override fun equals(other: Any?): Boolean
@@ -47,14 +48,21 @@ interface StorageClient {
     /**
      * Overwrite a photo in the storage client. Assumes that the old and new photo both have the same MIME type.
      *
-     * @param oldPhoto  The photo to overwrite. Removes the URI for this client from this photo (since it has been overwritten).
-     * @param newBytes  The bytes to write.
+     * @param oldPhoto          The photo to overwrite. Removes the URI for this client from this photo (since it has been overwritten).
+     * @param newInputStream    The input stream to upload. Must not be closed by the caller.
+     * @param newSize           The size of the new file.
+     * @param newSha1           The SHA1 of the new file.
      *
      * @return The new photo.
      *
      * @throws Exception If the photo could not be overwritten.
      */
-    public suspend fun overwrite(oldPhoto: Media, newBytes: ByteArray): Media
+    public suspend fun overwrite(
+        oldPhoto: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media
 
     /**
      * Delete a photo from the storage client. Does nothing if the photo is already deleted.

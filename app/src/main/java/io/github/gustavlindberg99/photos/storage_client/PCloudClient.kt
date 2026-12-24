@@ -45,7 +45,6 @@ import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import okio.BufferedSink
-import okio.ByteString
 import okio.source
 import java.io.IOException
 import java.io.InputStream
@@ -127,18 +126,11 @@ class PCloudClient private constructor(
             val inputStream = photo.getInputStream(this._context)
             val size = photo.handles.preferredHandle().getSize(this._context)
 
-            val dataSource = object : DataSource() {
-                public override fun contentLength() = size
-                public override fun writeTo(sink: BufferedSink) {
-                    inputStream.source().use { sink.writeAll(it) }
-                }
-            }
-
             val file = withContext(Dispatchers.IO) {
                 this._apiClient.createFile(
                     picturesFolder,
                     photo.fileName,
-                    dataSource,
+                    InputStreamDataSource(inputStream, size),
                     photo.dateTime,
                     { done, total -> progressListener((done * 100 / total).toInt()) }
                 ).execute()
@@ -153,7 +145,12 @@ class PCloudClient private constructor(
         PhotoManager.update(this._context, photo)
     }
 
-    public override suspend fun overwrite(oldPhoto: Media, newBytes: ByteArray): Media {
+    public override suspend fun overwrite(
+        oldPhoto: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media {
         val handle = oldPhoto.handles.pCloudHandle ?: throw IOException("Photo is not on PCloud")
         val remoteFile = withContext(Dispatchers.IO) {
             _apiClient.loadFile(handle.id).execute()
@@ -163,16 +160,15 @@ class PCloudClient private constructor(
             _apiClient.createFile(
                 parentFolderId,
                 remoteFile.name(),
-                DataSource.create(newBytes),
+                InputStreamDataSource(newInputStream, newSize),
                 UploadOptions.OVERRIDE_FILE
             ).execute()
         }
-        val sha1 = ByteString.of(*newBytes).sha1().hex()
         val newPhoto = getCachedPhotoBySha1(
             this._context,
             newFile.name(),
             oldPhoto.mimeType,
-            sha1,
+            newSha1,
             HandleList(pCloudHandle = PCloudFileHandle(newFile.fileId()))
         ) ?: throw IOException("Cannot read from newly created photo")
         oldPhoto.handles.pCloudHandle = null
@@ -311,6 +307,22 @@ class PCloudClient private constructor(
         public override val PREFERENCES_KEY = "pcloud"
         public override val DEFAULT_FOLDER = "My Pictures"
         private const val TOKEN = "token"
+
+        /**
+         * Creates a PCloud data source from an input stream.
+         *
+         * @param _inputStream  The input stream. Must not be closed by the caller.
+         * @param _size         The number of bytes to write.
+         */
+        private class InputStreamDataSource(
+            private val _inputStream: InputStream,
+            private val _size: Long
+        ) : DataSource() {
+            public override fun contentLength() = this._size
+            public override fun writeTo(sink: BufferedSink) {
+                this._inputStream.source().use { sink.writeAll(it) }
+            }
+        }
 
         /**
          * "Client ID" under https://docs.pcloud.com/my_apps/.

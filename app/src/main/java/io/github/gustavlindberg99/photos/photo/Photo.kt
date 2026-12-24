@@ -2,6 +2,7 @@ package io.github.gustavlindberg99.photos.photo
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import android.widget.ImageView
 import android.widget.Toast
 import androidx.exifinterface.media.ExifInterface
@@ -13,12 +14,15 @@ import io.github.gustavlindberg99.photos.R
 import io.github.gustavlindberg99.photos.activity.StorageManagerActivity
 import io.github.gustavlindberg99.photos.file_handle.HandleList
 import io.github.gustavlindberg99.photos.utils.rotate
+import io.github.gustavlindberg99.photos.utils.sha1
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
 import org.osmdroid.util.GeoPoint
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,7 +86,7 @@ class Photo(
         context: StorageManagerActivity,
         location: GeoPoint?,
         rotation: Int
-    ): ByteArray {
+    ): Triple<InputStream, Long, String> {
         return this.edit(context, location, rotation, this.timezone)
     }
 
@@ -103,7 +107,7 @@ class Photo(
         location: GeoPoint? = this.location,
         rotation: Int = 0,
         timezone: String?
-    ): ByteArray {
+    ): Triple<InputStream, Long, String> {
         val tempFile = withContext(Dispatchers.IO) {
             File.createTempFile(
                 this.fileName,
@@ -144,9 +148,15 @@ class Photo(
         }
         exifInterface.saveAttributes()
 
-        val result = tempFile.readBytes()
-        tempFile.delete()
-        return result
+        val size = tempFile.length()
+        val sha1 = tempFile.inputStream().useWithContext(Dispatchers.IO) { it.sha1() }
+        val inputStream = object : FilterInputStream(tempFile.inputStream()) {
+            public override fun close() {
+                super.close()
+                tempFile.delete()
+            }
+        }
+        return Triple(inputStream, size, sha1)
     }
 
     /**
@@ -184,9 +194,10 @@ class Photo(
                 // Do nothing, this is normal if the activity is closed before the photo is fetched
             }
             catch (e: Exception) {
+                Log.w(this.javaClass.name, e.message, e)
                 Toast.makeText(
                     context,
-                    context.getString(R.string.couldNotFetchPhoto, e.message),
+                    context.getString(R.string.couldNotFetchPhoto),
                     Toast.LENGTH_LONG
                 ).show()
             }

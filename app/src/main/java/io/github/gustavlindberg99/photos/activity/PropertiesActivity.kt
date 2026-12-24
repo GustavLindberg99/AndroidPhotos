@@ -44,13 +44,13 @@ import io.github.gustavlindberg99.photos.utils.asTypeOrNull
 import io.github.gustavlindberg99.photos.utils.initOsmdroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import okio.ByteString.Companion.toByteString
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import java.io.File
+import java.io.InputStream
 import java.util.Collections
 import kotlin.math.max
 
@@ -544,8 +544,7 @@ abstract class PropertiesActivity : StorageManagerActivity() {
                     this,
                     this.resources.getQuantityString(
                         R.plurals.failedToUpdate,
-                        photos.size,
-                        e.message
+                        photos.size
                     ),
                     Toast.LENGTH_LONG
                 ).show()
@@ -613,8 +612,7 @@ abstract class PropertiesActivity : StorageManagerActivity() {
                 this,
                 this.resources.getQuantityString(
                     R.plurals.shareFailed,
-                    photos.size,
-                    e.message
+                    photos.size
                 ),
                 Toast.LENGTH_LONG
             ).show()
@@ -644,7 +642,7 @@ abstract class PropertiesActivity : StorageManagerActivity() {
      */
     private suspend fun <T : Media> editPhotos(
         photos: Collection<T>,
-        callback: suspend (T) -> ByteArray?
+        callback: suspend (T) -> Triple<InputStream, Long, String>
     ) {
         val newPhotos = mutableSetOf<Media>()
 
@@ -652,7 +650,7 @@ abstract class PropertiesActivity : StorageManagerActivity() {
         UploadManager.lifecycleScope.async {
             try {
                 photos.concurrentForEach(UploadManager, 10) { photo ->
-                    val newBytes = callback(photo) ?: return@concurrentForEach
+                    val (newInputStream, newSize, newSha1) = callback(photo)
 
                     // Add the new SHA1 to the auto-upload ignore list if the old SHA1 is there
                     for (client in this.storageClients()) {
@@ -663,7 +661,6 @@ abstract class PropertiesActivity : StorageManagerActivity() {
                             null
                         )?.toSet() ?: emptySet()
                         if (photo.sha1 in ignoreList) {
-                            val newSha1 = newBytes.toByteString().sha1().hex()
                             preferences.addToStringSet(
                                 StorageClient.Companion.IGNORED_PHOTOS_FOR_AUTOMATIC_UPLOAD,
                                 newSha1
@@ -675,7 +672,8 @@ abstract class PropertiesActivity : StorageManagerActivity() {
                     val clients =
                         this.storageClients().filter { photo.handles.getHandle(it::class) != null }
                     clients.concurrentForEach(UploadManager) { client ->
-                        val newPhoto = UploadManager.overwrite(client, photo, newBytes)
+                        val newPhoto =
+                            UploadManager.overwrite(client, photo, newInputStream, newSize, newSha1)
                         this.togglePhotoSelected(newPhoto, updateUi = false)
                         newPhotos.add(newPhoto)
                     }
@@ -692,8 +690,7 @@ abstract class PropertiesActivity : StorageManagerActivity() {
                     this,
                     this.resources.getQuantityString(
                         R.plurals.failedToUpdate,
-                        photos.size,
-                        e.message
+                        photos.size
                     ),
                     Toast.LENGTH_LONG
                 ).show()

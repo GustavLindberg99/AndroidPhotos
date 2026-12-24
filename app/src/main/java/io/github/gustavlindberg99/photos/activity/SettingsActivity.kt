@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.text.method.LinkMovementMethod
+import android.util.Log
 import android.util.TypedValue
 import android.widget.Button
 import android.widget.EditText
@@ -115,9 +116,10 @@ class SettingsActivity : AppCompatActivity() {
                         defaultFolderInput.isEnabled = true
                     }
                     catch (e: Exception) {
+                        Log.w(this.javaClass.name, e.message, e)
                         Toast.makeText(
                             this,
-                            getString(R.string.failedToLogIn, e.message),
+                            getString(R.string.failedToLogIn),
                             Toast.LENGTH_LONG
                         ).show()
                         useSwitch.isChecked = false

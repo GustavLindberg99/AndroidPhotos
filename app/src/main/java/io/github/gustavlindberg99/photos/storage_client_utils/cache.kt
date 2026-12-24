@@ -111,7 +111,7 @@ public suspend fun getCachedPhotoBySha1(
     val metadataFile = context.cacheDir.resolve("$METADATA_DIR/$sha1.json")
 
     if (metadataFile.exists()) {
-        val json = JSONObject(metadataFile.readText())
+        val json = withContext(Dispatchers.IO) { JSONObject(metadataFile.readText()) }
         val width = json.getInt(WIDTH)
         val height = json.getInt(HEIGHT)
 
@@ -182,7 +182,7 @@ public suspend fun getCachedPhotoBySha1(
             // For local files, reading from the file descriptor is the most efficient way, but the file descriptor can't be closed while the ExifInterface object is still in use.
             // Reading the bytes like for the remote files would also work, but would be much less efficient.
             val fd = context.contentResolver.openFileDescriptor(mainHandle.uri(), "r")
-            fd?.use {
+            fd?.useWithContext(Dispatchers.IO) {
                 if (isVideo) VideoMetadataParser(it) else PhotoMetadataParser(it)
             } ?: throw IOException("Failed to open file descriptor")
         }
@@ -340,8 +340,11 @@ public suspend fun getCachedPhotos(
         val json = JSONObject(file.readText())
         val jsonData = json.getJSONArray(DATA)
         // Make sure they're sorted so that they show up in the correct order in time when opening the app.
-        // While the main activity takes care of sorting the thumbnails in space, it looks weird if photos last in the list appear before photos first in the list.
-        return@withContext jsonData.toJsonObjectList().map { Media.fromJson(it) }.toSortedSet()
+        // While the main activity takes care of sorting the thumbnails in space, it looks weird if they appear in the wrong order timewise.
+        return@withContext jsonData.toJsonObjectList()
+            .map { Media.fromJson(it) }
+            .filter { !it.handles.isEmpty() }
+            .toSortedSet()
     }
     catch (_: IOException) {
         // This is normal if the cache is empty

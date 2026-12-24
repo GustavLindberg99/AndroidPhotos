@@ -10,7 +10,7 @@ import io.github.gustavlindberg99.photos.photo.Photo
 import io.github.gustavlindberg99.photos.storage_client.StorageClient
 import io.github.gustavlindberg99.photos.storage_client_utils.PhotoManager
 import kotlinx.coroutines.delay
-import okio.ByteString.Companion.toByteString
+import java.io.InputStream
 import kotlin.time.Duration.Companion.milliseconds
 
 class StorageClientMock(private val _context: Context) : StorageClient {
@@ -52,7 +52,12 @@ class StorageClientMock(private val _context: Context) : StorageClient {
         PhotoManager.update(this._context, photo)
     }
 
-    public override suspend fun overwrite(oldPhoto: Media, newBytes: ByteArray): Media {
+    public override suspend fun overwrite(
+        oldPhoto: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media {
         delay(100.milliseconds)    // Simulate network latencies
 
         if (this.networkDown) {
@@ -60,7 +65,6 @@ class StorageClientMock(private val _context: Context) : StorageClient {
         }
 
         val handle = this.photos.filterValues { it == oldPhoto }.keys.first()
-        val sha1 = newBytes.toByteString().sha1().hex()
         val newPhoto = Photo(
             oldPhoto.fileName,
             oldPhoto.mimeType,
@@ -68,7 +72,7 @@ class StorageClientMock(private val _context: Context) : StorageClient {
             oldPhoto.height,
             0,
             oldPhoto.location,
-            sha1,
+            newSha1,
             null,
             null,
             HandleList(mockHandle = handle)

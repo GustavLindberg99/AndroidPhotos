@@ -23,7 +23,6 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.api.client.googleapis.media.MediaHttpUploader
-import com.google.api.client.http.ByteArrayContent
 import com.google.api.client.http.InputStreamContent
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
@@ -57,13 +56,14 @@ import io.ktor.client.request.HttpSendPipeline
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
-import okio.ByteString
 import java.io.IOException
 import java.io.InputStream
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 
 class GoogleDriveClient private constructor(
     private val _context: StorageManagerActivity,
@@ -213,10 +213,15 @@ class GoogleDriveClient private constructor(
         PhotoManager.update(this._context, photo)
     }
 
-    public override suspend fun overwrite(oldPhoto: Media, newBytes: ByteArray): Media {
+    public override suspend fun overwrite(
+        oldPhoto: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media {
         val handle = oldPhoto.handles.googleDriveHandle
             ?: throw IOException("Photo is not on Google Drive")
-        val newContent = ByteArrayContent(oldPhoto.mimeType, newBytes)
+        val newContent = InputStreamContent(oldPhoto.mimeType, newInputStream)
         val newFile = withContext(Dispatchers.IO) {
             // Using a new File() object for patch semantics ensures we only update the media content
             // and don't include read-only metadata fields that could cause 403 Forbidden errors.
@@ -225,8 +230,7 @@ class GoogleDriveClient private constructor(
                 .setFields(PHOTO_FIELDS)
                 .execute()
         }
-        val sha1 = ByteString.of(*newBytes).sha1().hex()
-        val newPhoto = this.photoFromGoogleDriveFile(newFile, sha1)
+        val newPhoto = this.photoFromGoogleDriveFile(newFile, newSha1)
             ?: throw IOException("Cannot read from newly created photo")
         oldPhoto.handles.googleDriveHandle = null
         PhotoManager.update(this._context, oldPhoto)
@@ -332,11 +336,11 @@ class GoogleDriveClient private constructor(
         try {
             val metadataParser: MetadataParser
             if (file.mimeType.startsWith("video/")) {
-                @Suppress("UsePropertyAccessSyntax") // `file.getSize()` returns the file size (which is correct), whereas `file.size` returns the number of keys in the API's JSON response (which is wrong).
                 metadataParser = VideoMetadataParser(
                     HttpMediaDataSource(
                         this._httpClient,
                         uri,
+                        @Suppress("UsePropertyAccessSyntax") // `file.getSize()` returns the file size (which is correct), whereas `file.size` returns the number of keys in the API's JSON response (which is wrong).
                         file.getSize() ?: return@withContext null
                     )
                 )
@@ -424,11 +428,23 @@ class GoogleDriveClient private constructor(
             return fetchedSha1
         }
         val md5 = this.md5Checksum
-        return getCachedSha1(
-            this@GoogleDriveClient._context,
-            md5,
-            { this@GoogleDriveClient.getInputStream(this.id) }
-        )
+        try {
+            return getCachedSha1(
+                this@GoogleDriveClient._context,
+                md5,
+                { this@GoogleDriveClient.getInputStream(this.id) }
+            )
+        }
+        catch (e: Exception) {
+            val message = e.message
+            if (message != null && message.contains("Quota exceeded")) {
+                delay(30.seconds)
+                return this.sha1()
+            }
+            else {
+                throw e
+            }
+        }
     }
 
     companion object : StorageClient.Companion {
@@ -475,9 +491,10 @@ class GoogleDriveClient private constructor(
                         }
                     }
                     .addOnFailureListener { e ->
+                        Log.w(this.javaClass.name, e.message, e)
                         Toast.makeText(
                             context,
-                            context.getString(R.string.failedToLogIn, e.message),
+                            context.getString(R.string.failedToLogIn),
                             Toast.LENGTH_LONG
                         ).show()
                         continuation.resume(e)

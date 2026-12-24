@@ -68,7 +68,7 @@ abstract sealed class Media(
      * @param location  The new location to set.
      * @param rotation  The rotation relative to this photo's current orientation.
      *
-     * @return The bytes of the new photo.
+     * @return An input stream containing the bytes of the new photo, the size of the new photo in bytes, and the SHA1 of the new photo. The input stream must be closed by the caller.
      *
      * @throws IOException If the photo could not be fetched.
      */
@@ -76,7 +76,7 @@ abstract sealed class Media(
         context: StorageManagerActivity,
         location: GeoPoint? = this.location,
         rotation: Int = 0
-    ): ByteArray
+    ): Triple<InputStream, Long, String>
 
     /**
      * Compares this photo with another photo, so that photos that are shown first in the list (i.e. more recent) are considered smaller.

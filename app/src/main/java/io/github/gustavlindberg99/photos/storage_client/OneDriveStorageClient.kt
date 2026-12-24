@@ -51,7 +51,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
-import okio.ByteString
 import java.io.IOException
 import java.io.InputStream
 import kotlin.coroutines.resume
@@ -206,20 +205,50 @@ class OneDriveStorageClient private constructor(
         PhotoManager.update(this._context, photo)
     }
 
-    public override suspend fun overwrite(oldPhoto: Media, newBytes: ByteArray): Media {
+    public override suspend fun overwrite(
+        oldPhoto: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media {
         val handle = oldPhoto.handles.oneDriveHandle
             ?: throw IOException("Photo is not on OneDrive")
         val client = this.client()
-        val newFile: Item = awaitApiCall {
-            client.drive.getItems(handle.id).content.buildRequest()
-                .put(newBytes, it)
+        val uploadSession: UploadSession<Any> = awaitApiCall {
+            client.drive.getItems(handle.id)
+                .getCreateSession(ChunkedUploadSessionDescriptor())
+                .buildRequest()
+                .post(it)
+        } ?: throw IOException("Failed to create upload session")
+        val provider = ChunkedUploadProvider<Item>(
+            uploadSession,
+            client,
+            newInputStream,
+            newSize.toInt(),
+            Item::class.java
+        )
+        val newFile: Item = withContext(Dispatchers.IO) {
+            awaitApiCall {
+                provider.upload(
+                    null,
+                    object : IProgressCallback<Item> {
+                        public override fun progress(current: Long, total: Long) {}
+                        public override fun success(result: Item) {
+                            it.success(result)
+                        }
+
+                        public override fun failure(ex: ClientException) {
+                            it.failure(ex)
+                        }
+                    }
+                )
+            }
         } ?: throw IOException("Failed to overwrite file")
-        val sha1 = ByteString.of(*newBytes).sha1().hex()
         val newPhoto = getCachedPhotoBySha1(
             this._context,
             newFile.name,
             oldPhoto.mimeType,
-            sha1,
+            newSha1,
             HandleList(oneDriveHandle = OneDriveFileHandle(newFile.id))
         ) ?: throw IOException("Cannot read from newly created photo")
         oldPhoto.handles.oneDriveHandle = null

@@ -22,12 +22,12 @@ class PhotoMetadataTest {
         val inputStream = this.javaClass.classLoader!!.getResourceAsStream("blake.jpg")
         val bytes = inputStream!!.use { it.readBytes() }
         val metadataParser = PhotoMetadataParser(bytes)
-        assertEquals(metadataParser.width(), 3120)
-        assertEquals(metadataParser.height(), 4160)
-        assertEquals(metadataParser.rotation(), 0)
-        assertEquals(metadataParser.location(), GeoPoint(48.9796501, 1.9955147))
-        assertEquals(metadataParser.dateTime(), "2021:07:06 13:53:29")
-        assertEquals(metadataParser.timezone(), "+02:00")
+        assertEquals(3120, metadataParser.width())
+        assertEquals(4160, metadataParser.height())
+        assertEquals(0, metadataParser.rotation())
+        assertEquals(GeoPoint(48.9796501, 1.9955147), metadataParser.location())
+        assertEquals("2021:07:06 13:53:29", metadataParser.dateTime())
+        assertEquals("+02:00", metadataParser.timezone())
     }
 
     @Test
@@ -51,15 +51,15 @@ class PhotoMetadataTest {
         )
 
         val rotation = 90
-        val newBytes = photo.edit(context, rotation = rotation)
-        val newMetadata = PhotoMetadataParser(newBytes)
+        val (newInputStream, _, _) = photo.edit(context, rotation = rotation)
+        val newMetadata = PhotoMetadataParser(newInputStream.use { it.readBytes() })
 
-        assertEquals(newMetadata.width(), metadataParser.height())
-        assertEquals(newMetadata.height(), metadataParser.width())
-        assertEquals(newMetadata.rotation(), metadataParser.rotation() + rotation)
-        assertEquals(newMetadata.location(), metadataParser.location())
-        assertEquals(newMetadata.dateTime(), metadataParser.dateTime())
-        assertEquals(newMetadata.timezone(), metadataParser.timezone())
+        assertEquals(metadataParser.height(), newMetadata.width())
+        assertEquals(metadataParser.width(), newMetadata.height())
+        assertEquals(metadataParser.rotation() + rotation, newMetadata.rotation())
+        assertEquals(metadataParser.location(), newMetadata.location())
+        assertEquals(metadataParser.dateTime(), newMetadata.dateTime())
+        assertEquals(metadataParser.timezone(), newMetadata.timezone())
     }
 
     @Test
@@ -83,15 +83,15 @@ class PhotoMetadataTest {
         )
 
         val newLocation = GeoPoint(39.74, -104.99)
-        val newBytes = photo.edit(context, location = newLocation)
-        val editedMetadata = PhotoMetadataParser(newBytes)
+        val (newInputStream, _, _) = photo.edit(context, location = newLocation)
+        val editedMetadata = PhotoMetadataParser(newInputStream.use { it.readBytes() })
 
-        assertEquals(editedMetadata.width(), metadataParser.width())
-        assertEquals(editedMetadata.height(), metadataParser.height())
-        assertEquals(editedMetadata.rotation(), metadataParser.rotation())
-        assertEquals(editedMetadata.location(), newLocation)
-        assertEquals(editedMetadata.dateTime(), metadataParser.dateTime())
-        assertEquals(editedMetadata.timezone(), metadataParser.timezone())
+        assertEquals(metadataParser.width(), editedMetadata.width())
+        assertEquals(metadataParser.height(), editedMetadata.height())
+        assertEquals(metadataParser.rotation(), editedMetadata.rotation())
+        assertEquals(newLocation, editedMetadata.location())
+        assertEquals(metadataParser.dateTime(), editedMetadata.dateTime())
+        assertEquals(metadataParser.timezone(), editedMetadata.timezone())
     }
 
     @Test
@@ -115,14 +115,14 @@ class PhotoMetadataTest {
         )
 
         val newTimezone = "-06:00"
-        val newBytes = photo.edit(context, timezone = newTimezone)
-        val editedMetadata = PhotoMetadataParser(newBytes)
+        val (newInputStream, _, _) = photo.edit(context, timezone = newTimezone)
+        val editedMetadata = PhotoMetadataParser(newInputStream.use { it.readBytes() })
 
-        assertEquals(editedMetadata.width(), metadataParser.width())
-        assertEquals(editedMetadata.height(), metadataParser.height())
-        assertEquals(editedMetadata.rotation(), metadataParser.rotation())
-        assertEquals(editedMetadata.location(), metadataParser.location())
-        assertEquals(editedMetadata.dateTime(), metadataParser.dateTime())
-        assertEquals(editedMetadata.timezone(), newTimezone)
+        assertEquals(metadataParser.width(), editedMetadata.width())
+        assertEquals(metadataParser.height(), editedMetadata.height())
+        assertEquals(metadataParser.rotation(), editedMetadata.rotation())
+        assertEquals(metadataParser.location(), editedMetadata.location())
+        assertEquals(metadataParser.dateTime(), editedMetadata.dateTime())
+        assertEquals(newTimezone, editedMetadata.timezone())
     }
 }

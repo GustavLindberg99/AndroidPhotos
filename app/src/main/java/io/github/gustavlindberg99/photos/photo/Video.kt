@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
+import android.util.Log
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.lifecycle.lifecycleScope
@@ -16,17 +17,21 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.github.gustavlindberg99.androidsuspendutils.launch
+import com.github.gustavlindberg99.androidsuspendutils.useWithContext
 import com.github.gustavlindberg99.androidsuspendutils.withContext
 import io.github.gustavlindberg99.photos.R
 import io.github.gustavlindberg99.photos.activity.StorageManagerActivity
 import io.github.gustavlindberg99.photos.file_handle.HandleList
 import io.github.gustavlindberg99.photos.storage_client.LocalStorageClient
 import io.github.gustavlindberg99.photos.utils.patchMp4Dates
+import io.github.gustavlindberg99.photos.utils.sha1
 import kotlinx.coroutines.Dispatchers
 import okio.FileNotFoundException
 import org.json.JSONObject
 import org.osmdroid.util.GeoPoint
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.text.ParseException
 import java.text.SimpleDateFormat
@@ -80,7 +85,7 @@ class Video(
         context: StorageManagerActivity,
         location: GeoPoint?,
         rotation: Int
-    ): ByteArray = withContext(Dispatchers.IO) {
+    ): Triple<InputStream, Long, String> = withContext(Dispatchers.IO) {
         val tempFile = File.createTempFile(
             this.fileName,
             File(this.fileName).extension,
@@ -95,69 +100,80 @@ class Video(
             sourceFile.outputStream().use { output -> input.copyTo(output) }
         }
 
-        val extractor = MediaExtractor()
-        extractor.setDataSource(sourceFile.absolutePath)
-
         val muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-
-        // Update location
-        val newLocation = location ?: this@Video.location
-        if (newLocation != null) {
-            muxer.setLocation(newLocation.latitude.toFloat(), newLocation.longitude.toFloat())
-        }
-
-        // Update rotation
+        val extractor = MediaExtractor()
         val retriever = MediaMetadataRetriever()
-        retriever.setDataSource(sourceFile.absolutePath)
-        val currentRotation =
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt()
-                ?: 0
-        retriever.release()
 
-        val newRotation = (currentRotation + rotation + 360) % 360
-        muxer.setOrientationHint(newRotation)
+        try {
+            extractor.setDataSource(sourceFile.absolutePath)
 
-        val trackCount = extractor.trackCount
-        val trackIndices = IntArray(trackCount)
-        for (i in 0 until trackCount) {
-            val format = extractor.getTrackFormat(i)
-            trackIndices[i] = muxer.addTrack(format)
-            extractor.selectTrack(i)
-        }
-
-        // Write the video
-        muxer.start()
-
-        val bufferSize = 1024 * 1024
-        val buffer = ByteBuffer.allocate(bufferSize)
-        val bufferInfo = MediaCodec.BufferInfo()
-
-        while (true) {
-            bufferInfo.offset = 0
-            bufferInfo.size = extractor.readSampleData(buffer, 0)
-            if (bufferInfo.size < 0) {
-                break
+            // Update location
+            val newLocation = location ?: this@Video.location
+            if (newLocation != null) {
+                muxer.setLocation(newLocation.latitude.toFloat(), newLocation.longitude.toFloat())
             }
-            bufferInfo.presentationTimeUs = extractor.sampleTime
-            @SuppressLint("WrongConstant")
-            bufferInfo.flags = extractor.sampleFlags
-            val trackIndex = extractor.sampleTrackIndex
-            muxer.writeSampleData(trackIndices[trackIndex], buffer, bufferInfo)
-            extractor.advance()
-        }
 
-        muxer.stop()
-        muxer.release()
-        extractor.release()
+            // Update rotation
+            retriever.setDataSource(sourceFile.absolutePath)
+            val currentRotation =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                    ?.toInt()
+                    ?: 0
+            retriever.release()
+
+            val newRotation = (currentRotation + rotation + 360) % 360
+            muxer.setOrientationHint(newRotation)
+
+            val trackCount = extractor.trackCount
+            val trackIndices = IntArray(trackCount)
+            for (i in 0 until trackCount) {
+                val format = extractor.getTrackFormat(i)
+                trackIndices[i] = muxer.addTrack(format)
+                extractor.selectTrack(i)
+            }
+
+            // Write the video
+            muxer.start()
+
+            val bufferSize = 1024 * 1024
+            val buffer = ByteBuffer.allocate(bufferSize)
+            val bufferInfo = MediaCodec.BufferInfo()
+
+            while (true) {
+                bufferInfo.offset = 0
+                bufferInfo.size = extractor.readSampleData(buffer, 0)
+                if (bufferInfo.size < 0) {
+                    break
+                }
+                bufferInfo.presentationTimeUs = extractor.sampleTime
+                @SuppressLint("WrongConstant")
+                bufferInfo.flags = extractor.sampleFlags
+                val trackIndex = extractor.sampleTrackIndex
+                muxer.writeSampleData(trackIndices[trackIndex], buffer, bufferInfo)
+                extractor.advance()
+            }
+        }
+        finally {
+            retriever.release()
+            muxer.stop()
+            muxer.release()
+            extractor.release()
+        }
 
         // Changing the metadata will change the creation date to the current time, so change it back
         patchMp4Dates(tempFile, this.dateTime)
 
         // Extract the bytes and delete the temporary files
-        val result = tempFile.readBytes()
-        tempFile.delete()
+        val size = tempFile.length()
+        val sha1 = tempFile.inputStream().use { it.sha1() }
+        val inputStream = object : FilterInputStream(tempFile.inputStream()) {
+            public override fun close() {
+                super.close()
+                tempFile.delete()
+            }
+        }
         sourceFile.delete()
-        return@withContext result
+        return@withContext Triple(inputStream, size, sha1)
     }
 
     /**
@@ -186,9 +202,10 @@ class Video(
 
         player.addListener(object : Player.Listener {
             public override fun onPlayerError(error: PlaybackException) {
+                Log.w(this.javaClass.name, error.message, error)
                 Toast.makeText(
                     context,
-                    context.getString(R.string.failedToPlayVideo, error.message),
+                    context.getString(R.string.failedToPlayVideo),
                     Toast.LENGTH_SHORT
                 ).show()
             }

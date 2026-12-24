@@ -6,7 +6,7 @@
     <string name="help">Help</string>
     <string name="feedback">Feedback</string>
     <string name="about">About Photos</string>
-    <string name="failedToLogIn">Failed to log in: %s</string>
+    <string name="failedToLogIn">Failed to log in.</string>
     <string name="couldNotViewPhoto">Could not open this photo.</string>
     <string name="unknown">Unknown</string>
     <string name="fileName">File name: %s</string>
@@ -23,8 +23,8 @@
         <item quantity="other">The photos were updated successfully.</item>
     </plurals>
     <plurals name="failedToUpdate">
-        <item quantity="one">An error occurred when updating this photo: %s</item>
-        <item quantity="other">An error occurred when updating these photos: %s</item>
+        <item quantity="one">An error occurred when updating this photo.</item>
+        <item quantity="other">An error occurred when updating these photos.</item>
     </plurals>
     <string name="changeLocation">Change location</string>
     <string name="chooseLocation">Choose a location on the map</string>
@@ -55,7 +55,7 @@
         <item quantity="one">%d location</item>
         <item quantity="other">%d locations</item>
     </plurals>
-    <string name="couldNotFetchPhoto">An error occurred when fetching the full photo: %s</string>
+    <string name="couldNotFetchPhoto">An error occurred when fetching the full photo.</string>
     <string name="noTimezone">Timezone information is unavailable.</string>
     <string name="pCloud">pCloud</string>
     <string name="oneDrive">OneDrive</string>
@@ -72,12 +72,12 @@
     <string name="uploadFailed">%s → %s\nFailed</string>
     <string name="uploadProgress">%s → %s\nUploading (%d%%)</string>
     <string name="chooseTimezone">Choose timezone</string>
-    <string name="failedToPlayVideo">Failed to play video: %s</string>
+    <string name="failedToPlayVideo">Failed to play video.</string>
     <string name="duration">Duration: %d seconds</string>
     <string name="share">Share</string>
     <plurals name="shareFailed">
-        <item quantity="one">Failed to share photo: %s</item>
-        <item quantity="other">Failed to share photos: %s</item>
+        <item quantity="one">Failed to share photo.</item>
+        <item quantity="other">Failed to share photos.</item>
     </plurals>
     <string name="uploaded">Uploaded</string>
     <string name="video">Video</string>

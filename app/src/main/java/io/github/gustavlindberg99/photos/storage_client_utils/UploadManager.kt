@@ -15,6 +15,7 @@ import io.github.gustavlindberg99.photos.storage_client.StorageClient
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
+import java.io.InputStream
 import kotlin.collections.mutableSetOf
 import kotlin.reflect.KClass
 import kotlin.reflect.full.companionObjectInstance
@@ -75,14 +76,22 @@ object UploadManager : LifecycleOwner {
     /**
      * Queues the given photo to be overwritten to the given client.
      *
-     * @param client    The client to upload to.
-     * @param photo     The photo to upload.
-     * @param newBytes  The new bytes to upload.
+     * @param client            The client to upload to.
+     * @param photo             The photo to upload.
+     * @param newInputStream    The input stream to upload. Must not be closed by the caller.
+     * @param newSize           The size of the new file.
+     * @param newSha1           The SHA1 of the new file.
      *
      * @throws Exception If the upload failed.
      */
-    public suspend fun overwrite(client: StorageClient, photo: Media, newBytes: ByteArray): Media {
-        return this.upload(client, photo, { client.overwrite(photo, newBytes) })
+    public suspend fun overwrite(
+        client: StorageClient,
+        photo: Media,
+        newInputStream: InputStream,
+        newSize: Long,
+        newSha1: String
+    ): Media {
+        return this.upload(client, photo, { client.overwrite(photo, newInputStream, newSize, newSha1) })
     }
 
     /**
