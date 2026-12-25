@@ -3,13 +3,11 @@ package io.github.gustavlindberg99.photos.storage_client
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.annotation.OptIn
-import androidx.core.net.toUri
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.media3.common.util.UnstableApi
@@ -31,39 +29,27 @@ import com.google.api.services.drive.model.File
 import com.google.auth.http.HttpCredentialsAdapter
 import com.google.auth.oauth2.AccessToken
 import com.google.auth.oauth2.OAuth2Credentials
-import io.github.gustavlindberg99.photos.photo.Photo
 import io.github.gustavlindberg99.photos.R
 import io.github.gustavlindberg99.photos.activity.StorageManagerActivity
 import io.github.gustavlindberg99.photos.file_handle.GoogleDriveFileHandle
-import io.github.gustavlindberg99.photos.metadata_parser.MetadataParser
-import io.github.gustavlindberg99.photos.metadata_parser.PhotoMetadataParser
-import io.github.gustavlindberg99.photos.metadata_parser.VideoMetadataParser
 import io.github.gustavlindberg99.photos.photo.Media
 import io.github.gustavlindberg99.photos.storage_client_utils.PhotoManager
-import io.github.gustavlindberg99.photos.photo.Video
 import io.github.gustavlindberg99.photos.storage_client_utils.PhotosFolderManager
 import io.github.gustavlindberg99.photos.data_source.HttpDataSource
-import io.github.gustavlindberg99.photos.data_source.HttpMediaDataSource
 import io.github.gustavlindberg99.photos.file_handle.HandleList
-import io.github.gustavlindberg99.photos.file_handle.UriHandle
+import io.github.gustavlindberg99.photos.storage_client_utils.getCachedPhotoBySha1
 import io.github.gustavlindberg99.photos.storage_client_utils.getCachedSha1
-import io.github.gustavlindberg99.photos.storage_client_utils.getCachedThumbnailBySha1
-import io.github.gustavlindberg99.photos.utils.makeGeoPoint
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.engine.android.Android
 import io.ktor.client.request.HttpSendPipeline
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
 import java.io.InputStream
 import kotlin.coroutines.resume
-import kotlin.time.Duration.Companion.seconds
 
 class GoogleDriveClient private constructor(
     private val _context: StorageManagerActivity,
@@ -330,91 +316,14 @@ class GoogleDriveClient private constructor(
     private suspend fun photoFromGoogleDriveFile(
         file: File,
         sha1: String
-    ): Media? = withContext(Dispatchers.IO) {
-        val uri = this.idToUri(file.id)
-
-        try {
-            val metadataParser: MetadataParser
-            if (file.mimeType.startsWith("video/")) {
-                metadataParser = VideoMetadataParser(
-                    HttpMediaDataSource(
-                        this._httpClient,
-                        uri,
-                        @Suppress("UsePropertyAccessSyntax") // `file.getSize()` returns the file size (which is correct), whereas `file.size` returns the number of keys in the API's JSON response (which is wrong).
-                        file.getSize() ?: return@withContext null
-                    )
-                )
-            }
-            else {
-                val response = this._httpClient.get(uri.toString()) {
-                    header("Range", "bytes=0-131071")
-                }
-                val headerBytes = response.body<ByteArray>()
-                metadataParser = PhotoMetadataParser(headerBytes)
-            }
-
-            val location = makeGeoPoint(
-                metadataParser.location()?.latitude,
-                metadataParser.location()?.longitude
-            )
-            val remoteThumbnailUri = file.thumbnailLink?.toUri() ?: uri
-
-            // Cache thumbnail here for performance reasons
-            getCachedThumbnailBySha1(
-                this._context,
-                sha1,
-                UriHandle(remoteThumbnailUri),
-                metadataParser.rotation(),
-                metadataParser
-            )
-
-            when (metadataParser) {
-                is PhotoMetadataParser -> {
-                    return@withContext Photo(
-                        file.name,
-                        file.mimeType,
-                        metadataParser.width() ?: return@withContext null,
-                        metadataParser.height() ?: return@withContext null,
-                        metadataParser.rotation(),
-                        location,
-                        sha1,
-                        metadataParser.dateTime(),
-                        metadataParser.timezone(),
-                        HandleList(googleDriveHandle = GoogleDriveFileHandle(file.id))
-                    )
-                }
-
-                is VideoMetadataParser -> {
-                    return@withContext Video(
-                        file.name,
-                        file.mimeType,
-                        metadataParser.width() ?: return@withContext null,
-                        metadataParser.height() ?: return@withContext null,
-                        metadataParser.rotation(),
-                        metadataParser.duration() ?: return@withContext null,
-                        location,
-                        sha1,
-                        metadataParser.dateTime(),
-                        HandleList(googleDriveHandle = GoogleDriveFileHandle(file.id))
-                    )
-                }
-            }
-        }
-        catch (e: Exception) {
-            Log.w(this.javaClass.name, e.message, e)
-            return@withContext null
-        }
-    }
-
-    /**
-     * Gets the URI for the file with the given ID.
-     *
-     * @param id    The ID to get the URI of.
-     *
-     * @return The URI of the file.
-     */
-    private fun idToUri(id: String): Uri {
-        return "$URI_BASE/$id?alt=media".toUri()
+    ): Media? {
+        return getCachedPhotoBySha1(
+            this._context,
+            file.name,
+            file.mimeType,
+            sha1,
+            HandleList(googleDriveHandle = GoogleDriveFileHandle(file.id))
+        )
     }
 
     /**
@@ -428,29 +337,16 @@ class GoogleDriveClient private constructor(
             return fetchedSha1
         }
         val md5 = this.md5Checksum
-        try {
-            return getCachedSha1(
-                this@GoogleDriveClient._context,
-                md5,
-                { this@GoogleDriveClient.getInputStream(this.id) }
-            )
-        }
-        catch (e: Exception) {
-            val message = e.message
-            if (message != null && message.contains("Quota exceeded")) {
-                delay(30.seconds)
-                return this.sha1()
-            }
-            else {
-                throw e
-            }
-        }
+        return getCachedSha1(
+            this@GoogleDriveClient._context,
+            md5,
+            { this@GoogleDriveClient.getInputStream(this.id) }
+        )
     }
 
     companion object : StorageClient.Companion {
         public override val PREFERENCES_KEY = "googleDrive"
         public override val DEFAULT_FOLDER = "Photos"
-        private const val URI_BASE = "https://www.googleapis.com/drive/v3/files"
 
         // List of scopes: https://developers.google.com/identity/protocols/oauth2/scopes
         private val SCOPE = listOf("https://www.googleapis.com/auth/drive")

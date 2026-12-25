@@ -89,7 +89,7 @@ public suspend fun getCachedThumbnailBySha1(
 }
 
 /**
- * Creates a Photo object using information cached using its SHA1. If the photo isn't cached yet, downloads the entire photo from the given URI and caches it.
+ * Creates a Photo object using information cached using its SHA1. If the photo isn't cached yet, downloads the entire photo from the given handle and caches it.
  *
  * Since the SHA1 is (in practice) unique for each possible photo with each possible metadata, this cache does not have to be invalidated.
  *
@@ -99,7 +99,7 @@ public suspend fun getCachedThumbnailBySha1(
  * @param sha1      The SHA1 checksum of the photo, used as a key for the cache.
  * @param handles   A map with storage client types as keys, and the handle for that storage client as values.
  *
- * @return The photo, or null if the given URIs point to an invalid photo.
+ * @return The photo, or null if the given handles point to an invalid photo.
  */
 public suspend fun getCachedPhotoBySha1(
     context: StorageManagerActivity,
