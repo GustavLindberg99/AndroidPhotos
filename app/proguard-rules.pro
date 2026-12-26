@@ -14,11 +14,21 @@
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.
--keepattributes SourceFile,LineNumberTable
+-keepattributes SourceFile,LineNumberTable,Metadata,InnerClasses,Signature
 
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 -renamesourcefileattribute SourceFile
+
+# Keep Kotlin metadata and storage client companion objects for reflection (companionObjectInstance)
+-keep class io.github.gustavlindberg99.photos.storage_client.** {
+    <fields>;
+    <methods>;
+}
+
+-keepclassmembers class io.github.gustavlindberg99.photos.storage_client.** {
+    static ** Companion;
+}
 
 # Suppress warnings for missing optional classes referenced by dependencies
 -dontwarn com.google.crypto.tink.subtle.Ed25519Sign$KeyPair
